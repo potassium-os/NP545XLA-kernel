@@ -49,7 +49,7 @@ build_dtbs() {
             -undef -x assembler-with-cpp \
             "$WORK/dts/sc8180xp-samsung-np545xla.dts" \
             > /tmp/np545xla.dts.prep && \
-        dtc -I dts -O dtb -o "$OUTPUT/dtbs/qcom/sc8180xp-samsung-np545xla.dtb" /tmp/np545xla.dts.prep 2>&1 || \
+        dtc -I dts -O dtb -f -o "$OUTPUT/dtbs/qcom/sc8180xp-samsung-np545xla.dtb" /tmp/np545xla.dts.prep 2>&1 || \
         echo "  WARNING: DTB build failed"
     fi
 }

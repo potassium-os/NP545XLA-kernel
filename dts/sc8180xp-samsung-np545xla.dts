@@ -7,19 +7,26 @@
  * GPIO and I2C mappings extracted from Samsung ACPI DSDT dump.
  * See acpi-dts-map.md for full source data.
  *
- * ACPI GPIO pins 640 (keyboard) and 448 (USB-C PD) are beyond TLMM
- * range (0-191). These need runtime verification.
+ * RPMH BYPASS MODE:
+ * Samsung's UEFI does not leave RPM in a state that responds to RPMH
+ * commands from Linux. All RPMH transactions time out (-110), which
+ * blocks rpmhcc, rpmhpd, and all RPMH regulators from probing. This
+ * cascades into GCC, USB PHYs, I2C — nothing works.
+ *
+ * Workaround: bypass RPMH entirely. The firmware has already configured
+ * all power rails and clocks. We replace RPMH regulators with fixed
+ * always-on stubs and override GCC to use xo_board_clk directly.
+ * This is a bootstrap measure — proper RPMH support requires either
+ * modem firmware loading or UEFI cooperation.
  *
  * Copyright (c) 2025, the NP545XLA Linux contributors
  */
 
 /dts-v1/;
 
-#include <dt-bindings/firmware/qcom,scm.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/gpio-keys.h>
 #include <dt-bindings/input/input.h>
-#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
 #include "sc8180x.dtsi"
 #include "sc8180x-pmics.dtsi"
 
@@ -58,11 +65,10 @@
 	reserved-memory {
 		rmtfs_mem: rmtfs-region@85500000 {
 			compatible = "qcom,rmtfs-mem";
-			reg = <0x0 0x85500000 0x0 0x200000>;
+			reg = <0x0 0x85500000 0 0x200000>;
 			no-map;
 
 			qcom,client-id = <1>;
-			qcom,vmid = <QCOM_SCM_VMID_MSS_MSA>;
 		};
 
 		wlan_mem: wlan-region@8bc00000 {
@@ -91,7 +97,17 @@
 		regulator-name = "vph_pwr";
 		regulator-min-microvolt = <3700000>;
 		regulator-max-microvolt = <3700000>;
+		regulator-always-on;
 	};
+
+	/* =====================================================
+	 * RPMH BYPASS: Fixed-always-on regulator stubs
+	 *
+	 * Samsung's UEFI doesn't leave RPM responding to RPMH.
+	 * All RPMH regulator probes time out. The firmware has
+	 * already configured these rails, so we declare them as
+	 * fixed+always-on so consumers don't defer probe forever.
+	 * ===================================================== */
 
 	vreg_s4a_1p8: pm8150-s4-regulator {
 		compatible = "regulator-fixed";
@@ -100,156 +116,294 @@
 		regulator-max-microvolt = <1800000>;
 		regulator-always-on;
 		regulator-boot-on;
-		vin-supply = <&vph_pwr>;
+	};
+
+	vreg_s5a_2p0: smps5-a {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_s5a_2p0";
+		regulator-min-microvolt = <2040000>;
+		regulator-max-microvolt = <2100000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l1a_0p75: ldo1-a {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l1a_0p75";
+		regulator-min-microvolt = <752000>;
+		regulator-max-microvolt = <752000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l7a_1p8: ldo7-a {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l7a_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l9a_1p3: ldo9-a {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l9a_1p3";
+		regulator-min-microvolt = <1296000>;
+		regulator-max-microvolt = <1304000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l12a_1p8: ldo12-a {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l12a_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	/* pmc8180c (PMIC C) stubs */
+	vreg_s6c_1p35: smps6-c {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_s6c_1p35";
+		regulator-min-microvolt = <1350000>;
+		regulator-max-microvolt = <1372000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l3c_1p2: ldo3-c {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l3c_1p2";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l10c_3p3: ldo10-c {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l10c_3p3";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3312000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l11c_3p3: ldo11-c {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l11c_3p3";
+		regulator-min-microvolt = <3296000>;
+		regulator-max-microvolt = <3304000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_bob: bob-c {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_bob";
+		regulator-min-microvolt = <3296000>;
+		regulator-max-microvolt = <3350000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	/* pmc8180 (PMIC E) stubs */
+	vreg_s4e_0p98: smps4-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_s4e_0p98";
+		regulator-min-microvolt = <992000>;
+		regulator-max-microvolt = <992000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_s5e_2p05: smps5-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_s5e_2p05";
+		regulator-min-microvolt = <2040000>;
+		regulator-max-microvolt = <2040000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l1e_0p75: ldo1-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l1e_0p75";
+		regulator-min-microvolt = <752000>;
+		regulator-max-microvolt = <752000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l5e_0p88: ldo5-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l5e_0p88";
+		regulator-min-microvolt = <880000>;
+		regulator-max-microvolt = <880000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l7e_1p8: ldo7-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l7e_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l10e_2p9: ldo10-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l10e_2p9";
+		regulator-min-microvolt = <2904000>;
+		regulator-max-microvolt = <2904000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_l16e_3p0: ldo16-e {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_l16e_3p0";
+		regulator-min-microvolt = <3072000>;
+		regulator-max-microvolt = <3072000>;
+		regulator-always-on;
+		regulator-boot-on;
 	};
 };
 
-/* ==================== PSCI Workaround ==================== */
-/* apps_rsc has power-domains = <&cluster_pd> from the dtsi.
- * If PSCI firmware doesn't properly provide cluster_pd, all RPMH
- * regulators and clocks fail to probe, causing a cascade of
- * deferred probes (GCC, SMMU, USB, interconnects, etc.).
- * Remove the power-domains dependency as a workaround.
+/* ==================== RPMH BYPASS ====================
+ *
+ * Samsung's UEFI does not leave RPM in a state that responds to
+ * RPMH commands. All RPMH transactions time out (-110), which
+ * blocks rpmhcc, rpmhpd, and RPMH regulators.
+ *
+ * Workaround: rip out the entire RPMH subsystem from apps_rsc.
+ * - Delete regulators (replaced by fixed-always-on stubs above)
+ * - Delete rpmhcc (replaced by GCC using xo_board_clk directly)
+ * - Delete rpmhpd (no power domain scaling without RPMH)
+ * - Keep bcm-voter (interconnect nodes need it to probe; votes go nowhere)
+ * - Override all nodes that reference rpmhcc to use xo_board_clk
+ *
+ * This is a bootstrap measure. Proper RPMH support requires
+ * modem firmware loading or UEFI cooperation.
  */
+
 &apps_rsc {
+	/delete-property/ power-domains;
+
+	/delete-node/ regulators-0;
+	/delete-node/ regulators-1;
+	/delete-node/ regulators-2;
+	/delete-node/ clock-controller;
+	/delete-node/ power-controller;
+	/* bcm-voter kept alive: 9 interconnect nodes reference apps_bcm_voter.
+	 * Without it, all ICC nodes defer, cascading into UFS/SMMU/USB/display.
+	 * RPMH votes go nowhere, but the framework needs the voter to probe. */
+};
+
+/* GCC: replace rpmhcc parent with xo_board_clk and drop rpmhpd dependency */
+&gcc {
+	clocks = <&xo_board_clk>, <&xo_board_clk>, <&sleep_clk>;
+	clock-names = "bi_tcxo", "bi_tcxo_ao", "sleep_clk";
 	/delete-property/ power-domains;
 };
 
-/* PMIC regulators — copied from Lenovo Flex 5G as starting point */
-/* TODO: Verify against Samsung hardware. PMIC topology should be
- * identical (pmc8180 + pmc8180c), but individual rail voltages
- * and loads may differ. Adjust as needed.
- */
-&apps_rsc {
-	regulators-0 {
-		compatible = "qcom,pmc8180-rpmh-regulators";
-		qcom,pmic-id = "a";
+/* GPUCC: replace rpmhcc with xo_board_clk */
+&gpucc {
+	clocks = <&xo_board_clk>, <&gcc GCC_GPU_GPLL0_CLK_SRC>,
+		 <&gcc GCC_GPU_GPLL0_DIV_CLK_SRC>;
+	clock-names = "bi_tcxo", "gcc_gpu_gpll0_clk_src",
+		      "gcc_gpu_gpll0_div_clk_src";
+};
 
-		vdd-s5-supply = <&vph_pwr>;
-		vdd-l7-l12-l14-l15-supply = <&vreg_s5a_2p0>;
+/* DISPCC: replace rpmhcc with xo_board_clk */
+&dispcc {
+	clocks = <&xo_board_clk>,
+		 <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
+		 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>,
+		 <&mdss_dsi1_phy DSI_BYTE_PLL_CLK>,
+		 <&mdss_dsi1_phy DSI_PIXEL_PLL_CLK>,
+		 <&usb_prim_qmpphy QMP_USB43DP_DP_LINK_CLK>,
+		 <&usb_prim_qmpphy QMP_USB43DP_DP_VCO_DIV_CLK>,
+		 <&edp_phy 0>,
+		 <&edp_phy 1>,
+		 <&usb_sec_qmpphy QMP_USB43DP_DP_LINK_CLK>,
+		 <&usb_sec_qmpphy QMP_USB43DP_DP_VCO_DIV_CLK>;
+};
 
-		vreg_s5a_2p0: smps5 {
-			regulator-min-microvolt = <2040000>;
-			regulator-max-microvolt = <2100000>;
-		};
+/* OSM L3 interconnect: replace rpmhcc with xo_board_clk */
+&osm_l3 {
+	clocks = <&xo_board_clk>, <&gcc GPLL0>;
+	clock-names = "xo", "alternate";
+};
 
-		vreg_l7a_1p8: ldo7 {
-			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <1800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
+/* CPUFreq HW: replace rpmhcc with xo_board_clk */
+&cpufreq_hw {
+	clocks = <&xo_board_clk>, <&gcc GPLL0>;
+	clock-names = "xo", "alternate";
+};
 
-		vreg_l9a_1p3: ldo9 {
-			regulator-min-microvolt = <1296000>;
-			regulator-max-microvolt = <1304000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
+/* UFS mem hc: replace rpmhcc ref_clk with xo_board_clk */
+&ufs_mem_hc {
+	clocks = <&gcc GCC_UFS_PHY_AXI_CLK>,
+		 <&gcc GCC_AGGRE_UFS_PHY_AXI_CLK>,
+		 <&gcc GCC_UFS_PHY_AHB_CLK>,
+		 <&gcc GCC_UFS_PHY_UNIPRO_CORE_CLK>,
+		 <&xo_board_clk>,
+		 <&gcc GCC_UFS_PHY_TX_SYMBOL_0_CLK>,
+		 <&gcc GCC_UFS_PHY_RX_SYMBOL_0_CLK>,
+		 <&gcc GCC_UFS_PHY_RX_SYMBOL_1_CLK>;
+};
 
-		vreg_l12a_1p8: ldo12 {
-			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <1800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-	};
+/* UFS mem phy: replace rpmhcc with xo_board_clk */
+&ufs_mem_phy {
+	clocks = <&xo_board_clk>,
+		 <&gcc GCC_UFS_PHY_PHY_AUX_CLK>,
+		 <&gcc GCC_UFS_MEM_CLKREF_EN>;
+	clock-names = "ref", "ref_aux", "qref";
+};
 
-	regulators-1 {
-		compatible = "qcom,pmc8180c-rpmh-regulators";
-		qcom,pmic-id = "c";
+/* USB HSPHYs: replace rpmhcc with xo_board_clk */
+&usb_prim_hsphy {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+};
 
-		vdd-s6-supply = <&vph_pwr>;
-		vdd-l2-l3-supply = <&vreg_s6c_1p35>;
-		vdd-bob-supply = <&vph_pwr>;
+&usb_sec_hsphy {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+};
 
-		vreg_s6c_1p35: smps6 {
-			regulator-min-microvolt = <1350000>;
-			regulator-max-microvolt = <1372000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
+&usb_mp_hsphy0 {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+};
 
-		vreg_l3c_1p2: ldo3 {
-			regulator-min-microvolt = <1200000>;
-			regulator-max-microvolt = <1200000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
+&usb_mp_hsphy1 {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+};
 
-		vreg_l10c_3p3: ldo10 {
-			regulator-min-microvolt = <3000000>;
-			regulator-max-microvolt = <3312000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
+/* VideoCC: replace rpmhcc with xo_board_clk, drop rpmhpd */
+&videocc {
+	clocks = <&gcc GCC_VIDEO_AHB_CLK>,
+		 <&xo_board_clk>;
+	clock-names = "iface", "bi_tcxo";
+	/delete-property/ power-domains;
+	/delete-property/ required-opps;
+};
 
-		vreg_l11c_3p3: ldo11 {
-			regulator-min-microvolt = <3296000>;
-			regulator-max-microvolt = <3304000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_bob: bob {
-			regulator-min-microvolt = <3296000>;
-			regulator-max-microvolt = <3350000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-	};
-
-	regulators-2 {
-		compatible = "qcom,pmc8180-rpmh-regulators";
-		qcom,pmic-id = "e";
-
-		vdd-s4-supply = <&vph_pwr>;
-		vdd-s5-supply = <&vph_pwr>;
-		vdd-l2-l10-supply = <&vreg_bob>;
-		vdd-l3-l4-l5-l18-supply = <&vreg_s4e_0p98>;
-		vdd-l7-l12-l14-l15-supply = <&vreg_s5e_2p05>;
-		vdd-l13-l16-l17-supply = <&vreg_bob>;
-
-		vreg_s4e_0p98: smps4 {
-			regulator-min-microvolt = <992000>;
-			regulator-max-microvolt = <992000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_s5e_2p05: smps5 {
-			regulator-min-microvolt = <2040000>;
-			regulator-max-microvolt = <2040000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_l1e_0p75: ldo1 {
-			regulator-min-microvolt = <752000>;
-			regulator-max-microvolt = <752000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_l5e_0p88: ldo5 {
-			regulator-min-microvolt = <880000>;
-			regulator-max-microvolt = <880000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-
-		vreg_l7e_1p8: ldo7 {
-			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <1800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-		};
-
-		vreg_l10e_2p9: ldo10 {
-			regulator-min-microvolt = <2904000>;
-			regulator-max-microvolt = <2904000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-		};
-
-		vreg_l16e_3p0: ldo16 {
-			regulator-min-microvolt = <3072000>;
-			regulator-max-microvolt = <3072000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
-	};
+/* CAMCC: replace rpmhcc with xo_board_clk, drop rpmhpd */
+&camcc {
+	clocks = <&gcc GCC_CAMERA_AHB_CLK>,
+		 <&xo_board_clk>,
+		 <&sleep_clk>;
+	clock-names = "iface", "bi_tcxo", "sleep_clk";
+	/delete-property/ power-domains;
+	/delete-property/ required-opps;
 };
 
 /* ==================== QUP / I2C / UART ==================== */
@@ -276,18 +430,6 @@
 	pinctrl-names = "default";
 
 	status = "okay";
-
-	/* USB-C PD controller — IRQ pin TBD (ACPI gpio448, needs mapping) */
-	/* Uncomment when IRQ pin is verified:
-	usb-pd@40 {
-		compatible = "hid-over-i2c";
-		reg = <0x40>;
-		hid-descr-addr = <0x1>;
-		interrupts-extended = <&tlmm XX IRQ_TYPE_LEVEL_LOW>;
-		pinctrl-0 = <&tcpd_int_default>;
-		pinctrl-names = "default";
-	};
-	*/
 };
 
 /* I2C1 (QUP0 SE1) — Touchpad (ECTC) */
@@ -304,7 +446,6 @@
 		reg = <0x62>;
 		hid-descr-addr = <0x1>;
 
-		/* ACPI: gpio118 — confirmed valid TLMM pin */
 		interrupts-extended = <&tlmm 118 IRQ_TYPE_LEVEL_LOW>;
 
 		pinctrl-0 = <&tp_int_default>;
@@ -320,16 +461,6 @@
 	pinctrl-names = "default";
 
 	status = "okay";
-
-	proximity@20 {
-		compatible = "samsung,samm0209";
-		reg = <0x20>;
-
-		interrupts-extended = <&tlmm 93 IRQ_TYPE_EDGE_FALLING>;
-
-		pinctrl-0 = <&sar1_int_default>;
-		pinctrl-names = "default";
-	};
 };
 
 /* I2C8 (QUP1 SE0) — Keyboard (ECKB)
@@ -348,9 +479,7 @@
 		reg = <0x05>;
 		hid-descr-addr = <0x1>;
 
-		/* ACPI: gpio640 — needs verification. Not gpio89 (I2C SDA).
-		 * Likely a different TLMM pin or PMIC GPIO.
-		 */
+		/* ACPI: gpio640 — needs verification */
 		interrupts-extended = <&tlmm 91 IRQ_TYPE_LEVEL_LOW>;
 
 		pinctrl-0 = <&kb_int_default>;
@@ -368,16 +497,6 @@
 	pinctrl-names = "default";
 
 	status = "okay";
-
-	proximity@20 {
-		compatible = "samsung,samm0209";
-		reg = <0x20>;
-
-		interrupts-extended = <&tlmm 87 IRQ_TYPE_EDGE_FALLING>;
-
-		pinctrl-0 = <&sar2_int_default>;
-		pinctrl-names = "default";
-	};
 };
 
 /* Debug UART — 3.5mm combo jack, QUP1 SE10 */
@@ -411,16 +530,31 @@
 
 /* ==================== USB ==================== */
 
-/* Primary USB (USB-C port 1) */
+/*
+ * USB strategy: disable the QMP combo and uni PHYs (they depend on
+ * GCC GDSCs that aren't working without rpmhpd). Enable just the
+ * DWC3 controllers in host mode — the HSPHYs handle USB 2.0
+ * which is enough for a keyboard.
+ *
+ * QMP combo PHYs fail with -EOPNOTSUPP on resets.
+ * QMP uni PHYs deferred-timeout waiting for combo PHYs.
+ * Once GDSCs work, re-enable these.
+ */
+
+/* Primary USB (USB-C port 1) — host mode, HS only */
 &usb_prim {
 	status = "okay";
 };
 
 &usb_prim_dwc3 {
 	dr_mode = "host";
+	maximum-speed = "high-speed";
 };
 
 &usb_prim_hsphy {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+
 	vdda-pll-supply = <&vreg_l5e_0p88>;
 	vdda18-supply = <&vreg_l12a_1p8>;
 	vdda33-supply = <&vreg_l16e_3p0>;
@@ -428,23 +562,20 @@
 	status = "okay";
 };
 
-&usb_prim_qmpphy {
-	vdda-phy-supply = <&vreg_l3c_1p2>;
-	vdda-pll-supply = <&vreg_l5e_0p88>;
-
-	status = "okay";
-};
-
-/* Secondary USB (USB-C port 2) */
+/* Secondary USB (USB-C port 2) — host mode, HS only */
 &usb_sec {
 	status = "okay";
 };
 
 &usb_sec_dwc3 {
 	dr_mode = "host";
+	maximum-speed = "high-speed";
 };
 
 &usb_sec_hsphy {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+
 	vdda-pll-supply = <&vreg_l5e_0p88>;
 	vdda18-supply = <&vreg_l12a_1p8>;
 	vdda33-supply = <&vreg_l16e_3p0>;
@@ -452,19 +583,20 @@
 	status = "okay";
 };
 
-&usb_sec_qmpphy {
-	vdda-phy-supply = <&vreg_l3c_1p2>;
-	vdda-pll-supply = <&vreg_l5e_0p88>;
-
-	status = "okay";
-};
-
-/* Mid-speed USB (USB-A port) */
+/* Mid-speed USB (USB-A port) — host mode, HS only */
 &usb_mp {
 	status = "okay";
 };
 
+&usb_mp_dwc3 {
+	dr_mode = "host";
+	maximum-speed = "high-speed";
+};
+
 &usb_mp_hsphy0 {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+
 	vdda-pll-supply = <&vreg_l5e_0p88>;
 	vdda18-supply = <&vreg_l12a_1p8>;
 	vdda33-supply = <&vreg_l16e_3p0>;
@@ -473,23 +605,12 @@
 };
 
 &usb_mp_hsphy1 {
+	clocks = <&xo_board_clk>;
+	clock-names = "ref";
+
 	vdda-pll-supply = <&vreg_l5e_0p88>;
 	vdda18-supply = <&vreg_l12a_1p8>;
 	vdda33-supply = <&vreg_l16e_3p0>;
-
-	status = "okay";
-};
-
-&usb_mp_qmpphy0 {
-	vdda-phy-supply = <&vreg_l3c_1p2>;
-	vdda-pll-supply = <&vreg_l5e_0p88>;
-
-	status = "okay";
-};
-
-&usb_mp_qmpphy1 {
-	vdda-phy-supply = <&vreg_l3c_1p2>;
-	vdda-pll-supply = <&vreg_l5e_0p88>;
 
 	status = "okay";
 };
@@ -604,11 +725,6 @@
 /* ==================== PINCTRL ==================== */
 
 &tlmm {
-	/*
-	 * Samsung uses gpio50 for the lid switch (confirmed from DSDT LIDR field).
-	 * The Lenovo Flex 5G reserves gpio47-50, but Samsung does NOT.
-	 * Only reserve gpio0-3 (trustzone) and gpio47-49.
-	 */
 	gpio-reserved-ranges = <0 4>, <47 3>;
 
 	uart12_default: uart12-default-state {
@@ -629,14 +745,6 @@
 	i2c0_active: i2c0-active-state {
 		pins = "gpio0", "gpio1";
 		function = "qup0";
-		bias-pull-up;
-		drive-strength = <2>;
-	};
-
-	tcpd_int_default: tcpd-int-default-state {
-		/* ACPI:gpio448 — TBD, PMIC or tile-offset pin */
-		pins = "gpio4"; /* placeholder — needs verification */
-		function = "gpio";
 		bias-pull-up;
 		drive-strength = <2>;
 	};
@@ -664,13 +772,6 @@
 		drive-strength = <2>;
 	};
 
-	sar1_int_default: sar1-int-default-state {
-		pins = "gpio93";
-		function = "gpio";
-		bias-pull-up;
-		drive-strength = <2>;
-	};
-
 	/* I2C8 — Keyboard (QUP1 SE0, pins gpio88/gpio89) */
 	i2c8_active: i2c8-active-state {
 		pins = "gpio88", "gpio89";
@@ -680,7 +781,7 @@
 	};
 
 	kb_int_default: kb-int-default-state {
-		pins = "gpio91"; /* ACPI:640 — needs verification */
+		pins = "gpio91";
 		function = "gpio";
 		bias-pull-up;
 		drive-strength = <2>;
@@ -690,13 +791,6 @@
 	i2c17_active: i2c17-active-state {
 		pins = "gpio55", "gpio56";
 		function = "qup17";
-		bias-pull-up;
-		drive-strength = <2>;
-	};
-
-	sar2_int_default: sar2-int-default-state {
-		pins = "gpio87";
-		function = "gpio";
 		bias-pull-up;
 		drive-strength = <2>;
 	};
